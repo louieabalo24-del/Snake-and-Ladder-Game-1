@@ -294,9 +294,20 @@ body.playing #rollBtn{padding:12px}
     <button class="btn" id="goCamp">▶ Campaign (1 player)</button>
     <button class="btn alt" id="goFree">👥 Free play (2–4 players)</button>
   </div>
-  <div class="info">
-    <b>📖 How to play</b>
-    <details open><summary>🎯 Goal</summary><p>Be the first to land <b>exactly on square 100</b>. If your roll is too big, you stay where you are and try again next turn.</p></details>
+  <div style="display:flex;gap:8px;margin-top:12px">
+    <button class="btn alt" style="flex:1" onclick="for(const k of ['howTo','patch']){const e=document.getElementById(k);e.style.display=k==='howTo'&&e.style.display==='none'?'block':'none'}">📖 How to play</button>
+    <button class="btn alt" style="flex:1" onclick="for(const k of ['howTo','patch']){const e=document.getElementById(k);e.style.display=k==='patch'&&e.style.display==='none'?'block':'none'}">📝 Patch notes</button>
+  </div>
+  <div class="info" id="patch" style="display:none"><b>Snake and Ladder Patch 1.2</b><ul>
+    <li>Shield is now a toggle. Turn it on before you roll: it protects you until your next turn, then it’s used up.</li>
+    <li>You can hold only 1 Shield.</li>
+    <li>Shield added to Foggy Cave and the fruit/shell race.</li>
+    <li>Fruit/shell race is on every map and ends when a player collects 51%.</li>
+    <li>40-move limit in all games. The player on the highest square wins.</li>
+    <li>New race tracker, recent moves list and match recap.</li>
+    <li>Vibration and screen-awake on supported phones.</li></ul></div>
+  <div class="info" id="howTo" style="display:none">
+    <details open><summary>🎯 Goal</summary><p>Be the first to land <b>exactly on square 100</b>. If your roll is too big, you stay where you are and try again next turn. After <b>40 moves</b> each, the highest square wins.</p></details>
     <details><summary>🎲 Your turn</summary><ul>
       <li>Tap <b>Roll the dice</b> and move that many squares.</li>
       <li>Roll a <b>6</b> and you get another turn.</li>
@@ -316,7 +327,7 @@ body.playing #rollBtn{padding:12px}
       <li><span class="k">🍄</span> <b>Magic mushroom</b> – randomly doubles your next roll or gives you two rolls.</li></ul></details>
     <details><summary>🎁 Power-ups</summary><ul>
       <li>Orange <b>?</b> squares hold a power-up. Land on one to collect it. You can carry <b>3</b>.</li>
-      <li><span class="k">🛡️</span> <b>Shield</b> – blocks the next bad thing (snake, vine, push or curse) automatically.</li>
+      <li><span class="k">🛡️</span> <b>Shield</b> – tap it on before rolling. It protects you until your next turn, then it’s used up. Hold only 1.</li>
       <li><span class="k">⚡</span> <b>Double ×2</b> – tap it before rolling to double your next roll.</li>
       <li><span class="k">👊</span> <b>Push 2 / 3 / 4</b> – tap it, then choose who to send back that many squares.</li>
       <li>There are only 20 power-up squares, 2 per row, and they change every game.</li></ul></details>
@@ -325,7 +336,7 @@ body.playing #rollBtn{padding:12px}
     <details><summary>💡 Tips</summary><ul>
       <li>Tap a ladder foot, snake head or vine to see what it does.</li>
       <li>Press <b>Space</b> or tap the die to roll. Use <b>1× / 2×</b> to change the game speed.</li>
-      <li>Save a Shield for a snake near the finish.</li>
+      <li>Turn your Shield on before a risky roll.</li>
       <li>Use Push on whoever is in front.</li>
       <li>Use the 🎵 and 🔊 buttons (top right) for music and sound effects.</li></ul></details>
   </div>
@@ -652,7 +663,7 @@ function genCoins(seed,n,used){
 }
 /* power-up tiles: exactly 2 per row of 10 (20 total), random every game; 2 of them are cursed */
 const PU={
-  shield:{ic:'🛡️',name:'Shield',short:'auto-blocks 1 bad hit'},
+  shield:{ic:'🛡️',name:'Shield',short:'protects for 1 turn'},
   double:{ic:'⚡',name:'Double ×2',short:'next roll ×2'},
   push2:{ic:'👊',name:'Push 2',short:'send a foe back 2'},
   push3:{ic:'👊',name:'Push 3',short:'send a foe back 3'},
@@ -673,7 +684,7 @@ function genCaveTiles(jumpSet,block){
     if(c.length<2){c=[];for(let k=1;k<=10;k++){const n=r*10+k;if(n>1&&n<100)c.push(n);}}
     shuffle(c);rows.push(c[0],c[1]);
   }
-  const all=shuffle(rows.slice()),pool=shuffle(['flash','flash','flash','flash','flash','trap','trap','trap','trap','trap','trap','mush','mush','mush','mush','mush']);
+  const all=shuffle(rows.slice()),pool=shuffle(['flash','flash','flash','flash','trap','trap','trap','trap','mush','mush','mush','mush','shield','shield','shield','shield']);
   all.slice(0,4).forEach(n=>tiles.set(n,'cursed'));
   all.slice(4).forEach((n,i)=>tiles.set(n,pool[i]));
   return tiles;
@@ -1010,7 +1021,7 @@ function updateAura(i){
   const p=players[i];if(!p)return;
   const sh=$('ash'+i),cs=$('acs'+i),db=$('adb'+i),sn=$('asn'+i),vn=$('avn'+i);
   if(sn)sn.setAttribute('display',p.stuck>0?'inline':'none');if(vn){vn.setAttribute('display',p.stuck>0?'inline':'none');vn.textContent=p.trapBy!=null?'🪤':'🌿';}
-  if(sh)sh.setAttribute('display',p.inv.includes('shield')?'inline':'none');
+  if(sh)sh.setAttribute('display',p.sh?'inline':'none');
   if(cs)cs.setAttribute('display',(p.curse>0||p.weak>0)?'inline':'none');
   if(db)db.setAttribute('display',p.dbl?'inline':'none');
 }
@@ -1063,7 +1074,7 @@ function renderStatus(msg){
     else m=`${p.name}'s turn — ${p.curse>0?'☠ cursed, you will move backwards!':p.weak>0?'🥀 cursed, your roll is −'+p.weakAmt+'!':'roll the dice!'}`;
   }
   $('msg').textContent=m;
-  $('rnd').textContent='Round '+round;
+  $('rnd').textContent='Move '+round+'/40';
   $('players').innerHTML='';
   players.forEach((q,i)=>{
     const d=document.createElement('div');d.className='pl'+(i===turn&&!over?' on':'');
@@ -1086,6 +1097,7 @@ function renderBag(){
   const h=document.createElement('div');h.className='bh';
   h.innerHTML=`<span>${p.name}'s power-ups (${p.inv.length}/3)</span>`;
   const tags=document.createElement('div');tags.className='tags';
+  if(p.sh)tags.innerHTML+='<span class="tag dbl">🛡️ Shield on</span>';
   if(p.dbl)tags.innerHTML+='<span class="tag dbl">⚡ Double armed</span>';
   if(p.mag)tags.innerHTML+='<span class="tag dbl">🧲 Magnet armed</span>';
   if(p.climb)tags.innerHTML+='<span class="tag dbl">🪜 Climb-down armed</span>';
@@ -1098,8 +1110,8 @@ function renderBag(){
   const row=document.createElement('div');row.id='bagRow';
   p.inv.forEach((k,idx)=>{
     const b=document.createElement('button');b.className='pu';
-    b.innerHTML=`<span>${PU[k].ic}</span><b>${PU[k].name}</b><small>${k==='shield'?'protects you':PU[k].short}</small>`;
-    b.disabled=busy||over||p.cpu||k==='shield'||(k==='double'&&p.dbl)||(k==='magnet'&&p.mag)||(k==='down'&&p.climb)||(k==='flash'&&p.light>0)||(k==='mush'&&(p.dbl||p.extra>0))||(k==='trap'&&(p.pos<1||(CV&&CV.traps.has(p.pos))));
+    b.innerHTML=`<span>${PU[k].ic}</span><b>${PU[k].name}</b><small>${k==='shield'?(p.sh===1?'ON – tap to cancel':'tap to turn on'):PU[k].short}</small>`;
+    b.disabled=busy||over||p.cpu||(k==='shield'&&p.sh===2)||(k==='double'&&p.dbl)||(k==='magnet'&&p.mag)||(k==='down'&&p.climb)||(k==='flash'&&p.light>0)||(k==='mush'&&(p.dbl||p.extra>0))||(k==='trap'&&(p.pos<1||(CV&&CV.traps.has(p.pos))));
     b.onclick=()=>useItem(idx);
     row.appendChild(b);
   });
@@ -1121,8 +1133,8 @@ function renderHud(){
 function refresh(msg){renderStatus(msg);renderHud();}
 
 /* ---------- power-up logic ---------- */
-const hasShield=p=>p.inv.includes('shield');
-function useShield(p){p.inv.splice(p.inv.indexOf('shield'),1);}
+const hasShield=p=>p.sh>0;
+function useShield(p){}
 function collectCoin(n){
   coinAt.delete(n);got++;sfx.coin();
   const c=$('coin'+n);if(c){c.firstChild.classList.add('pop');setTimeout(()=>c.remove(),520);}
@@ -1136,7 +1148,8 @@ function removeTile(n){
 async function handleTile(p,i){
   const type=tiles.get(p.pos);if(!type)return;
   if(CV){await caveTile(p,i,type);return;}
-  if(HV){
+  if(type==='shield'&&p.inv.includes('shield')){refresh(`${p.name} can only hold 1 Shield.`);await W(900);return;}
+    if(HV){
     if(p.inv.length>=3){refresh(`${p.name}'s bag is full – use a power-up first!`);await W(900);return;}
     removeTile(p.pos);p.inv.push(type);updateAura(i);sfx.pickup();fx('double',p.pos,PU[type].name.toUpperCase()+'!');
     refresh(`${PU[type].ic} ${p.name} found ${PU[type].name}!`);await W(1100);return;
@@ -1181,6 +1194,7 @@ async function useItem(idx,fromNet){
   const p=players[turn];if(p.cpu)return;
   if(online&&!fromNet&&turn!==online.idx)return;
   const k=p.inv[idx];if(!k)return;
+  if(k==='shield'){if(p.sh===2)return;if(online&&!fromNet)room.emit('act',{i:turn,k:'dbl',a:idx});p.sh=p.sh?0:1;sfx.shield();updateAura(turn);refresh(`🛡️ ${p.name} turned Shield ${p.sh?'on':'off'}.`);return;}
   if(k==='double'){
     if(p.dbl)return;
     if(online&&!fromNet)room.emit('act',{i:turn,k:'dbl',a:idx});
@@ -1431,7 +1445,7 @@ function cvTrapSet(i,p){
   refresh(online?`🪤 You set a bear trap on square ${p.pos}. Only you can see it.`:`🪤 ${p.name} sets a hidden bear trap!`);
 }
 async function cvTrap(p,i){
-  const t=CV.traps.get(p.pos);if(!t||t.owner===i)return;
+  const t=CV.traps.get(p.pos);if(!t||t.owner===i||hasShield(p))return;
   CV.traps.delete(p.pos);const g=$('trap'+p.pos);if(g)g.remove();
   const o=players[t.owner],who=(online&&i===online.idx)?'You were':p.name+' was';
   p.stuck=1;p.trapBy=t.owner;updateAura(i);
@@ -1448,10 +1462,12 @@ function cvMush(p,i){   /* magic mushroom: random double roll OR two rolls */
 async function caveTile(p,i,type){
   if(type==='cursed'){
     removeTile(p.pos);
+    if(hasShield(p)){sfx.blocked();fx('blocked',p.pos,'BLOCKED!');refresh(`🛡️ ${p.name}'s shield blocked the curse!`);await W(1100);return;}
     const amt=1+Math.floor(gr()*3),turns=1+Math.floor(gr()*2);   /* -1..3 on the dice for 1-2 turns */
     p.weakAmt=amt;p.weak=turns;updateAura(i);sfx.curse();fx('weak',p.pos,'-'+amt+' ON DICE!');
     refresh(`🥀 ${p.name} is cursed! Dice moves reduced by ${amt} for ${turns} turn${turns>1?'s':''}.`);await W(1400);return;
   }
+  if(type==='shield'&&p.inv.includes('shield')){refresh(`${p.name} can only hold 1 Shield.`);await W(900);return;}
   if(p.inv.length>=3){refresh(`${p.name}'s bag is full – use a perk first!`);await W(900);return;}
   removeTile(p.pos);p.inv.push(type);sfx.pickup();
   if(cvSecret(i))refresh(`🏜️ ${p.name} dug into a sand bump…`);
@@ -1476,7 +1492,7 @@ function hvInit(jumpSet){
   shuffle(rest);
   while(tl.length<20&&rest.length)tl.push(rest.pop());
   [15,15,15,15,10,10,10,10,10,10,10,10,5,5,5,5,5,5,5,5,5,5,5,5].forEach((v,k)=>HV.piles.set(rest[k],v));
-  const kinds=shuffle([...Array(10).fill('magnet'),...Array(6).fill('down'),...Array(4).fill('swap')]);
+  const kinds=shuffle([...Array(8).fill('magnet'),...Array(4).fill('down'),...Array(4).fill('swap'),...Array(4).fill('shield')]);
   tiles=new Map();tl.forEach((n,k)=>tiles.set(n,kinds[k]));
 }
 function hvDraw(s){
@@ -1505,6 +1521,7 @@ async function hvDown(p,i){
 }
 async function swapCore(ui,itemIdx,ti){
   const u=players[ui],t=players[ti];u.inv.splice(itemIdx,1);updateAura(ui);
+  if(hasShield(t)){sfx.blocked();fx('blocked',t.pos,'BLOCKED!');refresh(`🛡️ ${t.name}'s shield blocked the swap!`);await W(1100);return;}
   sfx.push();fx('double',u.pos||0,'SWAP!');refresh(`🔄 ${u.name} swaps places with ${t.name}!`);await W(700);
   const a=u.pos;u.pos=t.pos;t.pos=a;placeToken(ui,true);placeToken(ti,true);sfx.ladder();
   refresh(`🔄 ${u.name} is now on ${u.pos} and ${t.name} on ${t.pos}`);await W(1000);
@@ -1557,6 +1574,8 @@ function cpuSkills(){
 async function rollAndMove(){
   const i=turn,p=players[i];
   let b=d6();
+  if(p.cpu&&!p.sh&&p.inv.includes('shield')&&[1,2,3,4,5,6].some(d=>{const n=p.pos+d;return JUMPS[n]<n||vines.has(n)||(CV&&(CV.traps.has(n)||CV.boulders.has(n)));}))p.sh=1;
+  if(p.sh===1){p.inv.splice(p.inv.indexOf('shield'),1);p.sh=2;p.curse=0;p.weak=0;p.weakAmt=0;updateAura(i);}
   if(p.cpu&&mode==='camp'&&Math.random()<LEVELS[lvlIdx].luck)b=Math.max(b,d6());
   let v=b;const wasDbl=p.dbl;
   if(p.dbl){v=b*2;p.dbl=false;updateAura(i);}
@@ -1582,7 +1601,7 @@ async function rollAndMove(){
     let moved=0;
     for(let k=0;k<v;k++){
       /* a boulder in the way: the whole roll hits it; the walk only goes on if it breaks */
-      if(CV&&CV.boulders.has(p.pos+1)&&!(await cvHit(p,i,v,p.pos+1)))break;
+      if(CV&&!hasShield(p)&&CV.boulders.has(p.pos+1)&&!(await cvHit(p,i,v,p.pos+1)))break;
       await stepMove(p,i,1);moved++;
     }
     if(moved>0)await landing(p,i);
@@ -1596,13 +1615,13 @@ async function takeTurn(){
   try{
     if(p.cpu)await cpuSkills();
     const b=await rollAndMove();
-    if(HV&&(p.pos===100||HV.piles.size===0)){over=true;busy=false;refresh('🏁 Tallying the score…');await W(600);finish(p);return;}
+    if(HV&&(p.pos===100||HV.piles.size===0||p.score>=HV.total*.51)){over=true;busy=false;refresh('🏁 Tallying the score…');await W(600);finish(p);return;}
     if(p.pos===100){
       over=true;busy=false;refresh(`${p.name} wins!`);await W(500);finish(p);return;
     }
     busy=false;
     const bonus=b!==6&&p.extra>0;if(bonus)p.extra--;
-    if(b!==6&&!bonus){if(CV)cvEnd(p);turn=(turn+1)%players.length;if(turn===0){round++;if(CV)cvRound();if(BOSS&&round%3===1){bossMove();bossDraw();if(BOSS.h){sfx.snake();fx('curse',BOSS.h,'BOSS MOVES!');}}}flashTurn();refresh();}
+    if(b!==6&&!bonus){if(CV)cvEnd(p);turn=(turn+1)%players.length;players[turn].sh=0;if(turn===0&&round>=40){moveLimit();return;}if(turn===0){round++;if(CV)cvRound();if(BOSS&&round%3===1){bossMove();bossDraw();if(BOSS.h){sfx.snake();fx('curse',BOSS.h,'BOSS MOVES!');}}}flashTurn();refresh();}
     else{refresh(bonus?`🍄 ${p.name}'s mushroom gives a second roll!`:`🎲 ${p.name} rolled a 6 – roll again!`);flashTurn();}
     scheduleNext();
   }catch(e){ if(g===gen){busy=false;} }
@@ -1617,7 +1636,7 @@ async function skipTurn(){
     p.stuck--;if(p.stuck<=0)p.trapBy=null;updateAura(i);
     if(p.stuck===0){sfx.pickup();refresh(`✨ ${p.name} breaks free!`);await W(900);}
     busy=false;
-    if(CV)cvEnd(p);turn=(turn+1)%players.length;if(turn===0){round++;if(CV)cvRound();if(BOSS&&round%3===1){bossMove();bossDraw();if(BOSS.h){sfx.snake();fx('curse',BOSS.h,'BOSS MOVES!');}}}flashTurn();refresh();
+    if(CV)cvEnd(p);turn=(turn+1)%players.length;players[turn].sh=0;if(turn===0&&round>=40){moveLimit();return;}if(turn===0){round++;if(CV)cvRound();if(BOSS&&round%3===1){bossMove();bossDraw();if(BOSS.h){sfx.snake();fx('curse',BOSS.h,'BOSS MOVES!');}}}flashTurn();refresh();
     scheduleNext();
   }catch(e){ if(g===gen){busy=false;} }
 }
@@ -1755,12 +1774,12 @@ function begin(){
   if(mode==='harvest')hvInit(jumpSet);
   else if(isCave){HV=null;cvB=cvGenBoulders(jumpSet);tiles=genCaveTiles(jumpSet,new Set([...cvB.keys(),...coinAt]));}
   else{HV=null;tiles=genTiles(jumpSet,coinAt,null);}
-  CV=isCave?{on:false,set:0,respawn:[],jump:jumpSet,k:null,slow:false,boulders:cvB,regen:[],traps:new Map()}:null;
+  CV=isCave&&mode!=='harvest'?{on:false,set:0,respawn:[],jump:jumpSet,k:null,slow:false,boulders:cvB,regen:[],traps:new Map()}:null;
   $('lgPu').innerHTML=CV?SAND_I+' Sand bump (perk, curse or trap)':'<i class="gi">?</i> Power-up';
   $('lgCurse').style.display=CV?'none':'';
   $('lgBoulder').style.display=CV?'':'none';
   $('lgTrap').style.display=CV?'':'none';
-  players.forEach(p=>{p.inv=[];p.curse=0;p.dbl=false;p.stuck=0;p.pos=0;p.score=0;p.mag=false;p.climb=false;p.light=0;p.weak=0;p.weakAmt=0;p.extra=0;p.trapBy=null;});
+  players.forEach(p=>{p.inv=[];p.curse=0;p.dbl=false;p.stuck=0;p.pos=0;p.score=0;p.mag=false;p.climb=false;p.light=0;p.weak=0;p.weakAmt=0;p.extra=0;p.trapBy=null;p.sh=0;});
   turn=0;round=1;busy=false;over=false;got=0;turns=0;
   ['home','levels','free','online'].forEach(x=>$(x).style.display='none');$('game').style.display='block';$('quit').style.display='inline-block';$('olBanner').style.display='none';
   closeWin();hideTarget();setDice(1,true);
@@ -1778,7 +1797,7 @@ function startLevel(i){
   begin();
 }
 function startFree(n){
-  mode=(gameMode==='collect'&&themeKey!=='classic')?'harvest':'free';const fo=themeKey==='forest';
+  mode=(gameMode==='collect'&&1)?'harvest':'free';const fo=themeKey==='forest';
   const gb=genBoard(Math.floor(Math.random()*1e9),8,fo?10:8,fo?2:0);setBoard(gb.L,gb.S);vines=gb.V;coinAt=new Set();
   applyCols(PICK);
   const cpu1=n===1,count=cpu1?2:n;
@@ -1794,13 +1813,13 @@ document.querySelectorAll('.th').forEach(t=>t.onclick=()=>{
   document.body.style.backgroundImage=THEMES[themeKey].bg;
 });
 let gameMode='race';
-const GMTXT={race:'First to reach 100 wins.',collect:'Grab piles of fruit (Forest) or shells (Sea): 200 in total. Most collected wins when someone reaches 100 or everything is taken. Only 3 power-ups: 🔄 Swap places · 🧲 Magnet · 🪜 Climb down.'};
+const GMTXT={race:'First to reach 100 wins.',collect:'Collect 51% of the 200 points of fruit or shells to win. Power-ups: Swap, Magnet, Climb down, Shield. 40-move limit: highest square wins.'};
 function gmSync(){
-  const cl=themeKey==='classic'||themeKey==='cave';if(cl)gameMode='race';
+  const cl=false;if(cl)gameMode='race';
   $('gmCollect').disabled=cl;
   $('gmCollect').textContent=themeKey==='sea'?'🐚 Shell race':themeKey==='forest'?'🍎 Fruit race':'🧺 Collect race';
   document.querySelectorAll('[data-gm]').forEach(x=>x.classList.toggle('alt',x.dataset.gm!==gameMode));
-  $('gmInfo').textContent=themeKey==='cave'?'🌫️ Foggy Cave: from round 3, fog covers every other row and swaps every 3 rounds. 🪨 Boulders block the way until your rolls add up to their number. Sand bumps hide 🔦 flashlights, 🪤 bear traps, 🍄 magic mushrooms… or curses. Broken boulders and taken bumps return after 10 rounds.':GMTXT[gameMode]+(cl?' (Collect race needs the Forest or Sea world.)':'');
+  $('gmInfo').textContent=themeKey==='cave'&&gameMode!=='collect'?'🌫️ Foggy Cave: from round 3, fog covers every other row and swaps every 3 rounds. 🪨 Boulders block the way until your rolls add up to their number. Sand bumps hide 🔦 flashlights, 🪤 bear traps, 🍄 magic mushrooms… or curses. Broken boulders and taken bumps return after 10 rounds.':GMTXT[gameMode]+(cl?' (Collect race needs the Forest or Sea world.)':'');
 }
 document.querySelectorAll('[data-gm]').forEach(b=>b.onclick=()=>{if(b.disabled)return;gameMode=b.dataset.gm;gmSync();});
 document.querySelectorAll('.th').forEach(t=>t.addEventListener('click',gmSync));gmSync();
@@ -1895,7 +1914,7 @@ async function olJoin(code,host,n){
 function olLaunch(d){
   const idx=d.ids.indexOf(myId);if(idx<0)return;
   online={idx,n:d.ids.length,ids:d.ids,code:olCodeV};q=[];lob=null;
-  mode=(d.gm==='collect'&&d.theme!=='classic')?'harvest':'free';themeKey=d.theme;gr=mk(d.seed);applyCols(d.cols||[1,2,4,6]);
+  mode=(d.gm==='collect')?'harvest':'free';themeKey=d.theme;gr=mk(d.seed);applyCols(d.cols||[1,2,4,6]);
   const fo=themeKey==='forest';
   const gb=genBoard(d.seed%1e9,8,fo?10:8,fo?2:0);setBoard(gb.L,gb.S);vines=gb.V;coinAt=new Set();
   players=d.ids.map((_,i)=>({name:NAMES[i]+(i===idx?' (you)':''),cpu:false}));
@@ -1997,6 +2016,58 @@ $('olStart').onclick=()=>{
   const d={seed:1+Math.floor(Math.random()*2e9),theme:olW,gm:olM,ids,cols};
   room.emit('start',d);olLaunch(d);
 };
+function moveLimit(){
+  const top=Math.max(...players.map(q=>q.pos)),lead=players.filter(q=>q.pos===top),w=lead.length===1?lead[0]:null;
+  over=true;busy=false;refresh('⏱ 40 moves are up!');
+  if(w&&!HV){finish(w);return;}
+  stopMusic();$('lines').innerHTML='';$('winBtns').innerHTML='';$('stars').textContent='';
+  $('winEmoji').textContent=w?'🏆':'🤝';$('winTitle').textContent=w?`${w.name} wins!`:'It’s a tie!';
+  [...players].sort((a,b)=>b.pos-a.pos).forEach((q,k)=>addLine(q.name,'square '+q.pos,'',.1+k*.2));
+  if(mode==='camp'){btn('Try again ↻','',()=>{closeWin();startLevel(lvlIdx);});btn('Level map','alt',()=>{closeWin();openLevels();});}
+  else{btn('Play again','',()=>{closeWin();show('free');});btn('Home','alt',()=>{closeWin();show('home');});}
+  $('win').classList.add('on');
+}
+/* ---------- upgrades: race tracker, recent moves, match recap, vibration, screen awake ---------- */
+const css=document.createElement('style');
+css.textContent=`#race,#log{background:#fff;color:#222;border-radius:12px;padding:8px 12px;margin-top:8px;font-size:13px}
+.rc{display:grid;grid-template-columns:80px 1fr 92px;gap:8px;align-items:center;margin:3px 0;font-weight:600}
+.rc span:first-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rc i{height:10px;border-radius:9px;background:#e6e6e6;overflow:hidden}.rc b{display:block;height:100%;transition:width .4s}
+.rc em{font-style:normal;text-align:right}#log summary{font-weight:700;cursor:pointer}#log p{margin:5px 0}`;
+document.head.appendChild(css);
+const race=document.createElement('div');race.id='race';
+const log=document.createElement('details');log.id='log';log.innerHTML='<summary>Recent moves</summary><div></div>';
+$('game').append(race,log);
+let stats=[],awake=null;
+const buzz=x=>{if(!muted&&navigator.vibrate)navigator.vibrate(x);};
+const stay=()=>{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>awake=l).catch(()=>{});};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&inGame&&!over)stay();});
+
+const _status=renderStatus;
+renderStatus=function(msg){
+  _status(msg);
+  race.innerHTML=players.map((p,i)=>{const left=100-p.pos;
+    return `<div class="rc"><span>${p.name}</span><i><b style="width:${p.pos}%;background:${COLORS[i]}"></b></i><em>${left===0?'Finished':left<=6?'needs '+left:left+' to go'}</em></div>`;}).join('');
+  const box=log.lastElementChild;
+  if(msg&&(!box.firstChild||box.firstChild.textContent!==msg)){
+    const line=document.createElement('p');line.textContent=msg;box.prepend(line);
+    while(box.children.length>6)box.lastChild.remove();
+  }
+};
+const _begin=begin;
+begin=function(){stats=players.map(()=>({up:0,down:0,six:0}));log.lastElementChild.textContent='';stay();return _begin.apply(this,arguments);};
+const _travel=travel;
+travel=function(p,i,to){const up=to>p.pos;if(stats[i])stats[i][up?'up':'down']++;if(!up)buzz(180);return _travel(p,i,to);};
+const _dice=rollDice;
+rollDice=function(v){if(v===6&&stats[turn])stats[turn].six++;return _dice(v);};
+const _finish=finish;
+finish=function(w){
+  _finish(w);buzz([80,60,80,60,160]);
+  players.forEach((p,i)=>{const s=stats[i];if(s)addLine(p.name,`🪜 ${s.up}&ensp;🐍 ${s.down}&ensp;🎲6 ×${s.six}`,'',.9+i*.15);});
+};
+const _show=show;
+show=function(id){if(id!=='game'&&awake){awake.release().catch(()=>{});awake=null;}return _show(id);};
+
 pickRender();olColUI();
 show('home');
 })();
