@@ -304,6 +304,7 @@ body.playing #rollBtn{padding:12px}
     <li>Shield added to Foggy Cave and the fruit/shell race.</li>
     <li>Fruit/shell race is on every map and ends when a player collects 51%.</li>
     <li>40-move limit in all games. The player on the highest square wins.</li>
+    <li>Accounts: register with a username and password to keep your progress.</li>
     <li>Campaign: leave a level and continue or restart it later.</li>
     <li>New race tracker, recent moves list and match recap.</li>
     <li>Vibration and screen-awake on supported phones.</li></ul></div>
@@ -425,6 +426,7 @@ body.playing #rollBtn{padding:12px}
   <div id="winBtns"></div>
 </div></div>
 
+<script src="account-config.js"></script>
 <script>
 (function(){
 const $=id=>document.getElementById(id);
@@ -2106,6 +2108,88 @@ function askRun(i){
 }
 startLevel=function(i){return runs()[i]?askRun(i):_startLevel(i);};
 $('goCamp').addEventListener('click',()=>{const o=runs();if(o[o.last])askRun(o.last);});
+/* ---------- player accounts ---------- */
+const API=window.ACCOUNT_URL||'';
+let acct=null,hasMail=false,sent='',timer=0,ready=false,who='';
+try{acct=JSON.parse(localStorage.getItem('snl_acct'));}catch(e){}
+const keep=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v);}catch(e){}};
+const isDirty=()=>{try{return !!localStorage.getItem('snl_dirty');}catch(e){return false;}};
+const call=body=>fetch(API,{method:'POST',body:JSON.stringify(body)}).then(x=>x.json()).catch(()=>({error:'No connection. Try again.'}));
+const me=(act,more)=>call(Object.assign({do:act,user:acct.u,token:acct.t},more));
+const snap=()=>JSON.stringify({s:save,r:runs()});
+const _persist=persist,_put=putRuns;
+persist=function(){_persist();queue();};
+putRuns=function(o){_put(o);queue();};
+function queue(){if(!API||!acct||snap()===sent)return;keep('snl_dirty','1');clearTimeout(timer);timer=setTimeout(push,4000);}
+async function push(){
+  if(!acct||!ready)return false;
+  const d=snap();if(d===sent)return true;
+  const res=await me('save',{data:d});
+  if(res.ok){sent=d;keep('snl_dirty',null);}
+  if(res.auth===false){acct=null;ready=false;keep('snl_acct',null);label();}
+  return !!res.ok;
+}
+function merge(text,localRunsWin){
+  let c;try{c=JSON.parse(text);}catch(e){return;}
+  if(!c||!c.s)return;
+  save.coins=Math.max(save.coins,c.s.coins||0);
+  for(const k in c.s.levels)if(!save.levels[k]||c.s.levels[k].stars>save.levels[k].stars)save.levels[k]=c.s.levels[k];
+  if(!localRunsWin)_put(c.r||{});
+  _persist();shownCoins=save.coins;showCoins();
+}
+async function pull(){
+  if(!API||!acct||ready)return;
+  const res=await me('load');
+  if(res.auth===false){acct=null;keep('snl_acct',null);label();return;}
+  if(res.error)return;
+  hasMail=res.email;merge(res.data,isDirty());ready=true;push();
+}
+addEventListener('online',()=>{pull();push();});
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden){pull();return;}
+  if(acct&&ready&&snap()!==sent&&navigator.sendBeacon)navigator.sendBeacon(API,JSON.stringify({do:'save',user:acct.u,token:acct.t,data:snap()}));
+});
+const abtn=document.createElement('button');abtn.className='btn alt';
+const label=()=>{abtn.textContent=acct?'👤 '+acct.u:'👤 Register or log in';};
+const VIEWS={login:['Log in',['user','pass'],'Log in'],register:['Create account',['user','pass'],'Register'],
+  forgot:['Forgot password',['user','email'],'Send code'],reset:['Enter your code',['code','pass'],'Change password'],
+  me:['Your account',['email'],'Save recovery email']};
+const FIELD={user:['Username','text'],pass:['Password','password'],email:['Email','email'],code:['6-digit code','text']};
+function panel(view,note){
+  if($('acctBox'))$('acctBox').remove();
+  const [title,fields,go]=VIEWS[view],box=document.createElement('div'),card=document.createElement('div');
+  box.id='acctBox';box.style.cssText='position:fixed;inset:0;z-index:98;background:rgba(0,0,0,.65);display:flex;overflow:auto;padding:20px';
+  card.style.cssText='margin:auto;background:#fff;color:#222;border-radius:16px;padding:18px;width:100%;max-width:320px';
+  card.innerHTML=`<h3>${title}</h3>`+fields.map(f=>`<input name="${f}" type="${FIELD[f][1]}" placeholder="${FIELD[f][0]}" autocapitalize="off" autocorrect="off" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px;margin-top:8px;border:1px solid #bbb;border-radius:10px">`).join('')+'<p role="status"></p>';
+  const msg=card.querySelector('p');msg.textContent=note||'';
+  const add=(t,c,f)=>{const b=document.createElement('button');b.className='btn '+c;b.textContent=t;b.style.cssText='width:100%;margin-top:8px';b.onclick=()=>f(b);card.appendChild(b);};
+  add(go,'',async b=>{
+    const v={};card.querySelectorAll('input').forEach(x=>v[x.name]=x.value);
+    b.disabled=true;msg.textContent='Please wait…';
+    const err=await submit(view,v);
+    if(err){msg.textContent=err;b.disabled=false;}
+  });
+  if(view==='login'){add('Create account','alt',()=>panel('register'));add('Forgot password?','alt',()=>panel('forgot','Use the recovery email you saved.'));}
+  if(view==='me')add('Log out','alt',async()=>{
+    msg.textContent='Saving…';
+    if(!await push()){msg.textContent='Couldn’t save your progress. Check your connection, then try again.';return;}
+    clearTimeout(timer);acct=null;ready=false;sent='';keep('snl_acct',null);keep('snl_dirty',null);
+    save.coins=0;save.levels={};_persist();_put({});shownCoins=0;showCoins();label();box.remove();
+  });
+  add('Close','alt',()=>box.remove());
+  box.appendChild(card);document.body.appendChild(box);
+}
+async function submit(view,v){
+  if(view==='forgot'){who=v.user;const r=await call({do:'forgot',user:who,email:v.email});if(r.error)return r.error;panel('reset','If that email matches the account, a code is on its way.');return;}
+  if(view==='reset'){const r=await call({do:'reset',user:who,code:v.code,pass:v.pass});if(r.error)return r.error;panel('login','Password changed. Log in.');return;}
+  if(view==='me'){const r=await me('email',{email:v.email});if(r.error)return r.error;hasMail=true;panel('me','Recovery email saved.');return;}
+  const r=await call({do:view,user:v.user,pass:v.pass});
+  if(r.error)return r.error;
+  acct={u:v.user.trim().toLowerCase(),t:r.token};keep('snl_acct',JSON.stringify(acct));
+  hasMail=!!r.email;merge(r.data,false);ready=true;sent='';push();label();
+  panel('me',hasMail?'Logged in. Your progress is saved to your account.':'Add a recovery email now. Without one, a forgotten password can’t be reset.');
+}
+if(API){label();abtn.style.cssText='width:100%;margin-top:8px';$('goFree').parentNode.appendChild(abtn);abtn.onclick=()=>panel(acct?'me':'login');pull();}
 pickRender();olColUI();
 show('home');
 })();
